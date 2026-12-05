@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0
+
+- **Sauvegarde et restauration** (page « Sauvegarde », bouton sur l'accueil) : un seul fichier `.tar.gz` avec les recettes (favoris, notes, historique),
+  les photos, le menu, les courses et le stock. Il s'ouvre avec n'importe quel outil d'archive.
+- **Restaurer** : aperçu du contenu avant toute modification ; « ajouter les recettes manquantes » (sans rien écraser) ou « tout remplacer »
+  (une copie de l'état actuel est faite avant). Le fichier est revérifié (recettes, photos, menu, courses) : une archive abîmée ou piégée
+  ne peut rien casser.
+- **Copie automatique** dans `/share/recetteur` (options `sauvegarde_dossier`, `sauvegarde_conserver`) : au plus une par jour, seulement si
+  quelque chose a changé, les 7 dernières conservées. L'app demande l'accès au dossier `share`.
+
 ## 0.7.1
 
 - Correctif : les liens des capteurs ne s'ouvraient pas. Home Assistant enregistre le panneau d'une app à l'adresse `/<identifiant de l'app>`

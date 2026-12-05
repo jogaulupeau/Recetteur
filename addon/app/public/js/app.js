@@ -10,6 +10,7 @@ import * as cook from './views/cook.js';
 import * as menu from './views/menu.js';
 import * as shopping from './views/shopping.js';
 import * as importer from './views/import.js';
+import * as backup from './views/sauvegarde.js';
 import * as editor from './views/editor.js';
 
 // [motif, vue, onglet actif]
@@ -17,6 +18,7 @@ const ROUTES = [
   [/^\/?$/, home, 'home'],
   [/^\/recettes$/, recipes, 'recettes'],
   [/^\/importer$/, importer, 'recettes'],
+  [/^\/sauvegarde$/, backup, 'recettes'],
   [/^\/recette\/([^/]+)$/, recipe, 'recettes'],
   [/^\/recette\/([^/]+)\/cuisiner$/, cook, 'recettes'],
   [/^\/recette\/([^/]+)\/modifier$/, editor, 'recettes'],

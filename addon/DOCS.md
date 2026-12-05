@@ -237,9 +237,10 @@ galerie) ou glissez une image sur la zone de l'image ; à la fin d'une recette e
 - Avant l'envoi, le navigateur **réduit et recompresse** l'image (1500 px, ≈ 300 Ko ; une vignette de 520 px sert aux
   listes). Ce ré-encodage **supprime les métadonnées EXIF**, dont la position GPS de la prise de vue.
 - Formats acceptés : JPEG, PNG, WebP (les photos HEIC sont lues par Safari ; ailleurs, convertissez-les d'abord).
-- Les photos sont dans `/data/photos`, donc **dans les sauvegardes Home Assistant**. Elles ne sont **pas** incluses dans
-  l'export JSON d'une recette (qui ne contient que le texte) : une recette réimportée garde sa photo si elle existe déjà
-  (mode « remplacer »), mais une photo ne voyage pas d'une installation à l'autre.
+- Les photos sont dans `/data/photos`, donc **dans les sauvegardes Home Assistant** et dans la **sauvegarde de l'app** (page
+  « Sauvegarde »). Elles ne sont **pas** incluses dans l'export JSON d'une recette (qui ne contient que le texte) : une recette
+  réimportée garde sa photo si elle existe déjà (mode « remplacer »), mais pour déplacer des photos d'une installation à l'autre,
+  utilisez la sauvegarde.
 - Supprimer une recette supprime ses photos. « Retirer » rend l'illustration.
 - Le champ `image` d'une recette (une adresse web) reste possible ; une photo envoyée a toujours la priorité.
 
@@ -263,6 +264,31 @@ chaque côté », « arroser toutes les 20 min »).
 
 Exemple pour une enceinte Sonos avec Piper : `alerte_media_player: media_player.cuisine`,
 `alerte_voix: tts.piper`.
+
+## Sauvegarde et restauration
+
+Page **Sauvegarde** (bouton sur l'accueil). Les sauvegardes de Home Assistant incluent déjà les données de l'app, mais elles sont
+rangées sur le même serveur : si le disque ou l'installation est perdu, elles le sont aussi. Gardez donc **une copie ailleurs**.
+
+- **Télécharger une sauvegarde** : un fichier `recetteur-AAAA-MM-JJ_HHMM.tar.gz` avec les recettes (favoris, étoiles, notes, historique
+  « cuisinée »), les photos, le menu, les courses cochées et le stock. Les minuteurs en cours n'en font pas partie. C'est une archive
+  standard : `tar -xzf` ou n'importe quel outil d'archive l'ouvre, et les fichiers sont ceux du dossier de données (`recettes.json`,
+  `photos/`…). **Recettes seules (JSON)** exporte uniquement le texte des recettes (sans photos ni menu), réimportable par « Importer des recettes ».
+- **Copie automatique** : l'app enregistre une copie dans `sauvegarde_dossier` (par défaut `/share/recetteur`, le dossier `share` de
+  Home Assistant, visible par le partage Samba ou le module « Samba share ») : au plus une par jour, et seulement si quelque chose a changé
+  depuis la précédente ; les `sauvegarde_conserver` (7) dernières sont gardées. Laissez `sauvegarde_dossier` vide pour désactiver.
+  Pour une vraie protection, recopiez de temps en temps un de ces fichiers hors du serveur (ordinateur, NAS, cloud) — par exemple avec une
+  tâche de votre NAS ou une automatisation qui copie `/share/recetteur`.
+- **Restaurer** : choisissez un fichier ; l'app **affiche son contenu avant de changer quoi que ce soit**, puis propose
+  - **Ajouter les recettes manquantes** (recommandé) : les recettes absentes reviennent avec leurs photos, favoris et notes ; celles déjà
+    présentes, le menu et les courses ne sont pas touchés ;
+  - **Tout remplacer** : recettes, photos, menu et courses reviennent à l'état de la sauvegarde. La version actuelle est d'abord
+    mise de côté dans `/data/sauvegardes/avant-restauration-….tar.gz` (les 3 dernières sont gardées).
+- Le fichier est revérifié à la lecture : seuls les fichiers attendus sont lus, les recettes sont validées comme à l'import, les photos
+  doivent être de vraies images (JPEG, PNG, WebP), le menu et les courses sont nettoyés. Une archive illisible, tronquée ou d'un autre
+  type est refusée sans rien modifier.
+- Après une réinstallation complète de Home Assistant : réinstallez l'app, ouvrez **Sauvegarde**, choisissez le fichier (téléchargé ou
+  récupéré dans `share/recetteur`), puis « Ajouter les recettes manquantes ».
 
 ## Vos données
 

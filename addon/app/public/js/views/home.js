@@ -81,5 +81,6 @@ export async function render({ root }) {
       h('div', { class: 'row between' }, h('h2', { style: { margin: 0 } }, have.length ? 'Avec ce que vous avez' : h('span', {}, 'Une idée ', h('em', {}, 'pour ce soir'), ' ?')), h('button', { class: 'btn sm', onclick: () => drawIdeas(true) }, icon('refresh', 16), 'D’autres idées')),
       fridge, ideasBox),
     h('div', { class: 'row' }, h('a', { class: 'btn', href: `#/courses/${weekStart(t)}` }, icon('cart', 18), 'Courses de la semaine'),
-      h('a', { class: 'btn', href: '#/importer' }, icon('upload', 18), 'Importer des recettes'))));
+      h('a', { class: 'btn', href: '#/importer' }, icon('upload', 18), 'Importer des recettes'),
+      h('a', { class: 'btn', href: '#/sauvegarde' }, icon('copy', 18), 'Sauvegarde'))));
 }

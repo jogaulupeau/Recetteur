@@ -30,10 +30,24 @@ dépôt, jeton Supervisor jamais renvoyé ni journalisé) ; envois de fichiers (
 `[a-z0-9-]`) ; privilèges Docker (aucun élargi) ; dépendances npm (aucune).
 
 **Risques acceptés / à connaître**
-- Le conteneur s'exécute en root (comme la plupart des add-ons : les images de base Home Assistant l'exigent). Il n'écrit que dans `/data`.
+- Le conteneur s'exécute en root (comme la plupart des add-ons : les images de base Home Assistant l'exigent). Il n'écrit que dans `/data` et, pour les copies automatiques de la sauvegarde, dans `/share/recetteur` (carte `share` en lecture-écriture ; option `sauvegarde_dossier`).
 - Hors Home Assistant (`npm start`), il n'y a pas d'authentification : l'app écoute sur `127.0.0.1` uniquement. Ne l'exposez pas sur
   Internet sans reverse proxy authentifié (`HOST` et `RECETTEUR_ALLOWED_HOSTS`).
 - Les écritures sont synchrones : une erreur disque (plein) fait échouer la requête (500 générique) après modification en mémoire.
+
+## Sauvegarde et restauration (ajouté en 0.8.0)
+
+La restauration lit un fichier venu de l'extérieur : c'est une entrée non fiable (`test/backup.test.js`).
+
+| Risque | Parade |
+|---|---|
+| Restauration déclenchée depuis un autre site (CSRF) | Corps `application/gzip` exigé (impossible à envoyer entre origines sans pré-vérification CORS) + refus de `Sec-Fetch-Site: cross-site` |
+| Chemins piégés dans l'archive (`../`, chemins absolus, liens) | Liste blanche de noms (`recettes.json`, `menu.json`, `etat.json`, `sauvegarde.json`, `photos/<id>.(full\|thumb).(jpg\|png\|webp)`) ; tout le reste est ignoré, rien n'est jamais écrit d'après un nom de l'archive |
+| « Bombe » gzip / fichier démesuré | Plafonds : 128 Mo par `.json`, 6 Mo par photo, 1 Go décompressé au total ; lecture en flux (mémoire bornée par la plus grosse entrée) |
+| Fausse photo (SVG avec script…) | Type reconnu d'après les octets, sinon la photo est écartée |
+| Recettes, menu, courses piégés ou incohérents | Chaque recette est revalidée comme à l'import ; identifiants `[a-z0-9-]` ; repas rattachés à des recettes existantes, bornes de dates, créneaux et portions ; minuteurs jamais repris |
+| Restauration qui échoue à mi-chemin | L'archive est entièrement lue et validée avant la moindre écriture ; « tout remplacer » écrit d'abord une copie de sécurité de l'état actuel |
+| Archive volumineuse écrite sans contrôle | Écriture atomique (fichier temporaire puis rename), erreurs consignées sans arrêter l'app |
 
 ## Serveur MCP (ajouté en 0.4.0)
 

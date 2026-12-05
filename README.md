@@ -22,6 +22,12 @@ Une photo par recette, envoyée depuis la fiche (bouton ou glisser-déposer) ou 
 recompressée **dans le navigateur** (≈ 300 Ko + vignette), EXIF/GPS supprimé, stockée dans `data/photos/` (`PUT /api/recettes/:id/photo`,
 format vérifié sur les octets, 6 Mo max). Priorité d'affichage : photo > champ `image` > assiette illustrée.
 
+## Sauvegarde
+
+Page « Sauvegarde » : une archive `.tar.gz` (recettes avec favoris et notes, photos, menu, courses ; aucune dépendance, format `ustar`) à
+télécharger (`GET /api/sauvegarde`), à restaurer avec aperçu (`POST /api/sauvegarde/restaurer`, « ajouter les manquantes » ou « tout
+remplacer » avec copie de sécurité), et une copie automatique quotidienne dans `/share/recetteur`. Voir [addon/DOCS.md](addon/DOCS.md).
+
 ## Design
 
 « Carnet d'épicerie fine » : papier et encre verte, tomate et beurre. Titres en [Fraunces](https://github.com/undercasetype/Fraunces)

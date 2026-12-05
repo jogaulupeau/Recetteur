@@ -9,6 +9,7 @@ import { JsonStore } from './store.js';
 import { createHa, HaError } from './ha.js';
 import { createTimers } from './minuteurs.js';
 import { createMenuPublisher } from './menu-ha.js';
+import { createBackups, CONTENT_TYPE as BACKUP_TYPE } from './backup.js';
 import { validateRecipe, validateBundle } from '../shared/recipe.js';
 import { slugify, sourceKey } from '../shared/text.js';
 import { FORMAT } from '../shared/vocab.js';
@@ -33,6 +34,8 @@ const CREATED = Symbol('created');
 const created = (body) => ({ [CREATED]: true, body });
 const FILE = Symbol('file');
 const fileOut = (file, type, cache) => ({ [FILE]: true, file, type, cache });
+const STREAM = Symbol('stream'); // réponse produite au fil de l'eau (téléchargement d'une sauvegarde)
+const streamOut = (type, filename, write) => ({ [STREAM]: true, type, filename, write });
 
 /** Type d'image d'après les premiers octets (on ne se fie ni à l'en-tête ni à l'extension). */
 export function sniffImage(b) {
@@ -85,6 +88,9 @@ export function createApp({ dataDir, options = {}, log = console, supervisorToke
     alerte_voix: String(options.alerte_voix ?? '').trim(),
     alerte_son: String(options.alerte_son ?? '').trim(),
     ha_publier_menu: options.ha_publier_menu !== false, // par défaut : les capteurs du menu du jour sont publiés
+    // Copies automatiques de la sauvegarde : dossier absolu (dans l'app : /share/recetteur) ; vide = désactivées.
+    sauvegarde_dossier: path.isAbsolute(String(options.sauvegarde_dossier ?? '').trim()) ? path.normalize(String(options.sauvegarde_dossier).trim()) : '',
+    sauvegarde_conserver: Math.min(60, Math.max(1, Math.round(Number(options.sauvegarde_conserver)) || 7)),
     ha_lien_base: /^(\/[^\s?#]*|https?:\/\/[^\s?#]+)$/.test(String(options.ha_lien_base ?? '').trim()) ? String(options.ha_lien_base).trim() : '',
   };
   const ha = createHa({ token: supervisorToken, base: haBase, fetch: doFetch, cfg });
@@ -94,6 +100,8 @@ export function createApp({ dataDir, options = {}, log = console, supervisorToke
   const sensors = createMenuPublisher({ ha, menu, recettes, log, enabled: !!supervisorToken && cfg.ha_publier_menu, linkBase: cfg.ha_lien_base });
   menu.onChange(sensors.schedule);
   recettes.onChange(sensors.schedule);
+
+  const backups = createBackups({ dataDir, stores: { recettes, menu, etat }, sniffImage, log, dossier: cfg.sauvegarde_dossier, conserver: cfg.sauvegarde_conserver, version: process.env.RECETTEUR_VERSION || 'dev' });
 
   const now = () => new Date().toISOString();
   const entry = (id) => {
@@ -129,10 +137,11 @@ export function createApp({ dataDir, options = {}, log = console, supervisorToke
 
   // ------------------------------------------------------------------ routes
   const routes = [];
-  const route = (method, pattern, handler, { raw = false } = {}) => {
+  // raw : corps binaire lu en mémoire (photo) ; stream : le corps n'est pas lu, la route reçoit la requête elle-même (sauvegarde).
+  const route = (method, pattern, handler, { raw = false, stream = false } = {}) => {
     const keys = [];
     const re = new RegExp('^' + pattern.replace(/:([a-z]+)/g, (_, k) => (keys.push(k), '([^/]+)')) + '/?$');
-    routes.push({ method, re, keys, handler, raw });
+    routes.push({ method, re, keys, handler, raw: raw || stream, stream });
   };
 
   route('GET', '/api/config', () => ({
@@ -300,6 +309,22 @@ export function createApp({ dataDir, options = {}, log = console, supervisorToke
   // Recettes d'exemple (premier lancement) : même format que l'import.
   route('GET', '/api/exemple', () => JSON.parse(fs.readFileSync(path.join(ROOT, '..', 'examples', 'recettes-exemple.json'), 'utf8')));
   route('GET', '/api/export', () => ({ format: FORMAT, exporte_le: now(), recettes: list().map((e) => e.recette) }));
+
+  // --- Sauvegarde : archive .tar.gz de tout ce que l'app a en mémoire disque (recettes, photos, menu, courses)
+  route('GET', '/api/sauvegarde', () => streamOut(BACKUP_TYPE, backups.downloadName(), (res) => backups.writeTo(res)), { stream: true });
+  route('GET', '/api/sauvegarde/etat', () => backups.status());
+  route('POST', '/api/sauvegarde/auto', async () => {
+    if (!cfg.sauvegarde_dossier) throw bad('Copies automatiques désactivées : renseignez l’option « sauvegarde_dossier ».');
+    const r = await backups.runAuto({ force: true });
+    if (!r) throw new HttpError(500, backups.status().auto.erreur || 'Copie impossible.');
+    return r;
+  });
+  // Un navigateur ne peut envoyer un corps « application/gzip » à une autre origine sans pré-vérification (CORS) : même garantie
+  // que « application/json » pour les autres écritures, la restauration étant destructrice en mode « remplacer ».
+  route('POST', '/api/sauvegarde/restaurer', ({ query, body: req }) => {
+    if (!/^application\/(x-)?gzip\b/i.test(req.headers['content-type'] ?? '')) throw new HttpError(415, 'En-tête « Content-Type: application/gzip » requis.');
+    return backups.restore(req, { mode: query.get('mode') || 'completer', apercu: query.get('apercu') === '1' });
+  }, { stream: true });
 
   // --- Menu
   const meal = (id) => {
@@ -476,7 +501,7 @@ export function createApp({ dataDir, options = {}, log = console, supervisorToke
       const pathname = decodeURIComponent(u.pathname);
       let matched = false;
       for (const r of routes) {
-        if (r.raw) continue; // pas d'envoi binaire par cette voie
+        if (r.raw) continue; // pas d'envoi binaire (ni de flux) par cette voie
         const m = pathname.match(r.re);
         if (!m) continue;
         matched = true;
@@ -588,8 +613,12 @@ export function createApp({ dataDir, options = {}, log = console, supervisorToke
         matched = true;
         if (r.method !== req.method) continue;
         const params = Object.fromEntries(r.keys.map((k, i) => [k, m[i + 1]]));
-        const out = await r.handler({ params, query: url.searchParams, body: await (r.raw ? readRaw(req) : readBody(req)) });
+        const out = await r.handler({ params, query: url.searchParams, body: r.stream ? req : await (r.raw ? readRaw(req) : readBody(req)) });
         if (out?.[FILE]) return sendFile(req, res, out.file, out.type, out.cache);
+        if (out?.[STREAM]) {
+          res.writeHead(200, { 'Content-Type': out.type, 'Content-Disposition': `attachment; filename="${out.filename}"`, 'Cache-Control': 'no-store', ...FILE_HEADERS });
+          return await out.write(res);
+        }
         return out?.[CREATED] ? await send(req, res, 201, out.body) : await send(req, res, 200, out);
       }
       throw matched ? new HttpError(405, 'Méthode non autorisée.') : notFound('Route inconnue.');
@@ -615,5 +644,5 @@ export function createApp({ dataDir, options = {}, log = console, supervisorToke
   server.requestTimeout = 120_000;
 
   server.on('close', () => timers.close());
-  return { server, stores: { recettes, menu, etat }, config: cfg, timers, sensors, dispatch };
+  return { server, stores: { recettes, menu, etat }, config: cfg, timers, sensors, backups, dispatch };
 }
